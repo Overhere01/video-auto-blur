@@ -48,6 +48,8 @@ If something was left showing:
 3. A new blur lasts 2 seconds. Use **Start here** and **End here** to change that.
 4. Press **Apply changes**, watch it again, then download it.
 
+If something is blurred that shouldn't be, press **Remove wrong blurs** and click its outline on the After video. That removes it for as long as it lasts, which can be longer than the moment you're looking at, so watch those times again after applying. **Put back** undoes it.
+
 **Download before you close it.** The working copies of your video are deleted when you press Ctrl+C.
 
 **Which style?** `solid` is the only one that keeps nothing. Mosaic and blur leave a few average colours, and there is published research on guessing text back from those. Use `solid` when the stakes are high, above all for plates.
@@ -89,7 +91,6 @@ Measured with `make eval` on the 16-second sample (1920×1080, 1,538 labelled fa
 - Small plates, because each frame is shrunk to 608 pixels wide for the plate model.
 - Anything else that identifies someone: voices, tattoos, clothing, name badges, house numbers, screens.
 - It also covers some things that aren't faces. That is deliberate: an extra blur costs less than a missed face.
-- The page can add blurs but not remove wrong ones.
 - In busy scenes the "check first" list can span most of the video. It does for the sample.
 - Output is 8-bit H.264. Subtitles are dropped, and variable frame rates become constant.
 

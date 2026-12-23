@@ -20,6 +20,7 @@ import cv2
 
 from auto_blur import CLASSES, STYLES, detect_all, drawn_boxes, link, plan_masks, probe, read_frames, spans, write_video
 
+HOLD, PADDING = 5, 0.15  # the same as the command
 PAGE = Path(__file__).parent / "page.html"
 
 
@@ -39,7 +40,7 @@ class Job:
         self.state, self.name, self.error, self.step = "empty", "", "", ""
         self.done = self.total = self.version = 0
         self.info, self.style, self.stop = None, "mosaic", False
-        self.masks, self.blurs, self.check, self.problems = [], [], [], []
+        self.found, self.removed, self.blurs, self.problems = [], [], [], []
         for old in self.folder.iterdir():
             old.unlink()
 
@@ -49,8 +50,30 @@ class Job:
             "state": self.state, "name": self.name, "error": self.error, "step": self.step, "done": self.done,
             "total": self.total, "version": self.version, "problems": self.problems,
             "fps": float(self.info["fps"]) if self.info else 0,
-            "blurs": self.blurs if ready else [], "check": self.check if ready else [],
+            "blurs": self.blurs if ready else [], "removed": self.removed if ready else [],
+            "check": self.check() if ready else [],
         }
+
+    def kept(self):
+        return [f for i, f in enumerate(self.found) if i not in set(self.removed)]
+
+    def check(self):
+        """Times a person should look at, leaving out blurs already removed."""
+        return spans({first + n for first, _, unsure in self.kept() for n in unsure}, self.info["fps"])
+
+    def masks(self, removed=()):
+        masks, removed = [[] for _ in range(self.total)], set(removed)
+        for i, (first, boxes, _) in enumerate(self.found):
+            if i not in removed:
+                for n, box in enumerate(boxes, first):
+                    masks[n].append(box)
+        return masks
+
+    def boxes(self):
+        """Every blur the tool made: its first frame, then one box per frame, from 0 to 1 across the picture."""
+        size = (self.info["width"], self.info["height"]) * 2
+        return [{"start": first, "boxes": [[round(min(1, max(0, v / s)), 4) for v, s in zip(box, size)] for box in boxes]}
+                for first, boxes, _ in self.found]
 
     def progress(self, n):
         self.done = n
@@ -90,28 +113,37 @@ class Job:
         if not detections:
             raise ValueError("No frames could be read from this video.")
         self.total, self.done, self.step = len(detections), 0, "Making the two videos"
-        self.masks, check = plan_masks(link(detections, round(self.info["fps"])), self.total, 5, 0.15)
-        self.check = spans(check, self.info["fps"])
+        self.found = [plan_one(t, self.total) for t in link(detections, round(self.info["fps"]))]
         with ThreadPoolExecutor(2) as pool:
             jobs = [pool.submit(write_video, src, self.before, self.info, [[]] * self.total, self.style, self.alive),
-                    pool.submit(write_video, src, self.after, self.info, self.masks, self.style, self.progress)]
+                    pool.submit(write_video, src, self.after, self.info, self.masks(), self.style, self.progress)]
             for job in jobs:
                 job.result()
         self.version += 1
 
-    def add(self, blurs):
-        """Make the blurred video again with the boxes a person drew. The old one stays until this is finished."""
+    def change(self, blurs, removed):
+        """Make the blurred video again with a person's changes. The old one stays until this is finished."""
+        if any(type(i) is not int or not 0 <= i < len(self.found) for i in removed):
+            raise ValueError("A blur to remove is not in this video.")
         drawn = drawn_boxes(blurs, self.total, self.info["width"], self.info["height"])
-        masks = [found + extra for found, extra in zip(self.masks, drawn)]
+        masks = [found + extra for found, extra in zip(self.masks(removed), drawn)]
         new = self.folder / "next.mp4"
 
         def work():
             write_video(str(self.source.resolve()), new, self.info, masks, self.style, self.progress)
             new.replace(self.after)
-            self.blurs, self.version = blurs, self.version + 1
+            self.blurs, self.removed, self.version = blurs, removed, self.version + 1
 
-        self.step = "Adding your blurs"
+        self.step = "Making your changes"
         self.attempt(work, "ready")
+
+
+def plan_one(track, total):
+    """Cover for one tracked thing: (first frame, a box for each frame from there, which of those to check)."""
+    hits = track["hits"]
+    first, end = max(0, hits[0][0] - HOLD), min(total, hits[-1][0] + HOLD + 1)
+    masks, unsure = plan_masks([{**track, "hits": [(n - first, *rest) for n, *rest in hits]}], end - first, HOLD, PADDING)
+    return first, [box for boxes in masks for box in boxes], unsure
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -176,6 +208,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(PAGE.read_bytes(), "text/html; charset=utf-8")
             elif path == "/status":
                 self.reply(job.summary())
+            elif path == "/found" and job.state == "ready":
+                self.reply(job.boxes())
             elif path == "/before.mp4" and job.state == "ready":
                 self.send_video(job.before)
             elif path == "/after.mp4" and job.state == "ready":
@@ -239,12 +273,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Choose what to cover and how.")
             job.style, classes = data["style"], (data["only"],) if data["only"] else CLASSES
             job.attempt(lambda: job.blur(classes), "loaded")
-        elif path == "/blurs":
+        elif path == "/changes":
             if job.state != "ready":
                 raise ValueError("The video is not ready yet.")
             if len(data["blurs"]) > 200:
                 raise ValueError("That is more than 200 blurs.")
-            job.add([{k: b[k] for k in ("start", "end", "points")} for b in data["blurs"]])
+            job.change([{k: b[k] for k in ("start", "end", "points")} for b in data["blurs"]], data["removed"])
         elif path == "/stop":
             job.stop = True
         else:

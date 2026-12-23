@@ -34,6 +34,13 @@ figure { margin: 0; min-width: 0; } figcaption { font-weight: 600; margin-bottom
 .stage video { display: block; width: 100%; height: 100%; }
 #layer { position: absolute; inset: 0; cursor: crosshair; touch-action: none; overflow: hidden; }
 .box { position: absolute; border: 2px solid var(--box); cursor: move; touch-action: none; }
+#found { position: absolute; inset: 0; pointer-events: none; }
+#found button { position: absolute; min-height: 0; padding: 0; border: 2px solid #57d6ff; border-radius: 0; background: none; box-shadow: 0 0 0 1px #000a; pointer-events: auto; }
+#found button:hover { background: #57d6ff40; } #found .gone { border: 2px dashed #ff8f7a; }
+#layer.removing { cursor: default; } #layer.removing > .box { display: none; }
+#remove[aria-pressed=true] { background: var(--pick); border-color: var(--go); }
+#gone { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; } #gone:empty { display: none; }
+#blurs:empty { display: none; }
 .new .box { backdrop-filter: blur(14px); background: #8886; }
 .box.off { border-style: dashed; backdrop-filter: none; background: none; }
 .playing .box { border-color: transparent; } .playing .off, .playing .box i { display: none; }
@@ -46,8 +53,8 @@ figure { margin: 0; min-width: 0; } figcaption { font-weight: 600; margin-bottom
 .card { background: var(--card); border: 1px solid var(--edge); border-radius: 12px; padding: 16px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #blurs { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
-#blurs li { border: 1px solid var(--edge); border-radius: 10px; padding: 8px; } #blurs li.on { border-color: var(--go); background: var(--pick); }
-#blurs .pick { border: 0; background: none; text-align: left; padding: 4px 6px; flex: 1; }
+#blurs li, #gone li { border: 1px solid var(--edge); border-radius: 10px; padding: 8px; } #blurs li.on { border-color: var(--go); background: var(--pick); }
+.row .pick { border: 0; background: none; text-align: left; padding: 4px 6px; flex: 1; }
 @media (max-width: 760px) { main { padding: 14px; } #below { grid-template-columns: minmax(0, 1fr); } #pair { gap: 8px; } .view { height: 44vh; } }
 </style>
 </head>
@@ -86,7 +93,7 @@ figure { margin: 0; min-width: 0; } figcaption { font-weight: 600; margin-bottom
   <section id="compare" hidden>
     <div id="pair">
       <figure><figcaption>Before</figcaption><div class="view"><div class="stage"><video id="before" muted playsinline preload="auto"></video></div></div></figure>
-      <figure><figcaption>After</figcaption><div class="view"><div class="stage"><video id="after" playsinline preload="auto"></video><div id="layer"></div></div></div></figure>
+      <figure><figcaption>After</figcaption><div class="view"><div class="stage"><video id="after" playsinline preload="auto"></video><div id="layer"></div><div id="found" hidden></div></div></div></figure>
     </div>
     <div id="controls">
       <button id="play" class="go">Play</button>
@@ -97,10 +104,11 @@ figure { margin: 0; min-width: 0; } figcaption { font-weight: 600; margin-bottom
     </div>
     <div id="below">
       <div class="card">
-        <h3>Your blurs</h3>
+        <h3>Your changes</h3>
         <p class="soft" id="hint"></p>
         <ul id="blurs"></ul>
-        <div class="row"><button id="apply" class="go"></button><button id="middle">Add a box in the middle</button></div>
+        <ul id="gone" aria-label="Blurs you removed"></ul>
+        <div class="row"><button id="apply" class="go"></button><button id="remove" aria-pressed="false">Remove wrong blurs</button><button id="middle">Add a box in the middle</button></div>
       </div>
       <div class="card">
         <h3>Check these times first</h3>
@@ -114,7 +122,7 @@ figure { margin: 0; min-width: 0; } figcaption { font-weight: 600; margin-bottom
 <script>
 const $ = id => document.getElementById(id), before = $("before"), after = $("after"), layer = $("layer");
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-let job = {state: "empty"}, blurs = [], picked = -1, dirty = false, now = 0, playing = false, version = null, began = 0, step = "", sending = false;
+let job = {state: "empty"}, blurs = [], found = [], removed = new Set(), removing = false, picked = -1, dirty = false, now = 0, playing = false, version = null, began = 0, step = "", sending = false;
 
 async function send(path, body, headers = {}) {
   let answer;
@@ -143,7 +151,7 @@ async function add(file) {
   sending = true; $("choose").disabled = true; $("choose").textContent = "Opening…";
   await send("/video", file, {"X-Name": encodeURIComponent(file.name)});
   sending = false; $("choose").disabled = false; $("choose").textContent = "Choose a video"; $("picker").value = "";
-  blurs = []; picked = -1; dirty = false; now = 0; version = null; show();
+  blurs = []; found = []; removed = new Set(); removing = false; picked = -1; dirty = false; now = 0; version = null; show();
 }
 $("choose").onclick = () => $("picker").click();
 $("picker").onchange = e => add(e.target.files[0]);
@@ -176,10 +184,11 @@ async function poll() {
 // Showing the pair
 function ready() {
   if (version !== job.version) {
-    version = job.version; blurs = structuredClone(job.blurs); dirty = false; picked = Math.min(picked, blurs.length - 1);
+    version = job.version; blurs = structuredClone(job.blurs); removed = new Set(job.removed); dirty = false; picked = Math.min(picked, blurs.length - 1);
     before.src = "/before.mp4?" + version; after.src = "/after.mp4?" + version;
     after.onloadedmetadata = () => { size(); seek(now); };
     before.onloadedmetadata = () => seek(now);
+    fetch("/found").then(r => r.json()).then(f => { found = f; list(); draw(); }).catch(() => {});
   }
   $("time").max = job.total - 1;
   $("check").replaceChildren(...job.check.map(([a, b]) => {
@@ -242,7 +251,8 @@ function place(b, box) {
   b.start = Math.min(b.start, now); b.end = Math.max(b.end, now); dirty = true;
 }
 function create(box) {
-  blurs.push({start: now, end: Math.min(job.total - 1, now + Math.round(2 * job.fps)), points: [[now, ...box]]});
+  const last = job.total - 1, long = Math.round(2 * job.fps);  // near the end, reach back so it still lasts 2 seconds
+  blurs.push({start: Math.max(0, Math.min(now, last - long)), end: Math.min(last, now + long), points: [[now, ...box]]});
   picked = blurs.length - 1; dirty = true; list(); draw();
 }
 function style(e, [x0, y0, x1, y1]) {
@@ -263,9 +273,37 @@ function draw() {
     e.setAttribute("aria-label", `Blur ${i + 1}. Arrow keys move it, Shift and arrow keys resize it.`);
     style(e, at(b, now));
   });
+  drawFound();
 }
+
+// Blurs the tool made: outlined only while removing, so a stray click can't uncover anyone
+function drawFound() {
+  $("found").hidden = !removing || playing; layer.classList.toggle("removing", removing);
+  if ($("found").hidden) return $("found").replaceChildren();
+  const held = document.activeElement?.dataset.id, area = b => (b[2] - b[0]) * (b[3] - b[1]);
+  const here = found.map((f, i) => [i, f.boxes[now - f.start]]).filter(([, b]) => b && area(b) > 0);
+  here.sort(([i, a], [j, b]) => removed.has(j) - removed.has(i) || area(b) - area(a));  // small ones on top, removed ones underneath
+  $("found").replaceChildren(...here.map(([i, b]) => {
+    const e = document.createElement("button"), f = found[i]; e.dataset.id = i; style(e, b);
+    if (removed.has(i)) e.className = "gone";
+    e.title = `${removed.has(i) ? "Put back" : "Remove"} this blur, ${span(f)}`; e.setAttribute("aria-label", e.title);
+    e.onclick = () => toggle(i); return e;
+  }));
+  if (held) $("found").querySelector(`[data-id="${held}"]`)?.focus({preventScroll: true});
+}
+const span = f => `${clock(f.start)} to ${clock(f.start + f.boxes.length - 1)}`;
+function toggle(i) { removed.has(i) ? removed.delete(i) : removed.add(i); dirty = true; list(); draw(); }
+$("remove").onclick = () => { pause(); removing = !removing; list(); draw(); };
 function list() {
-  $("hint").textContent = blurs.length ? "If it moves, go to a later moment and drag the box onto it again. The blur follows between those positions."
+  $("remove").setAttribute("aria-pressed", removing); $("remove").textContent = removing ? "Done removing" : "Remove wrong blurs"; $("middle").hidden = removing;
+  $("gone").replaceChildren(...[...removed].filter(i => found[i]).map(i => {
+    const li = document.createElement("li"), row = document.createElement("div"), go = document.createElement("button"), back = document.createElement("button");
+    row.className = "row"; go.className = "pick"; go.textContent = `Removed: ${span(found[i])}`; go.onclick = () => { pause(); removing = true; seek(found[i].start); list(); };
+    back.textContent = "Put back"; back.setAttribute("aria-label", `Put back the blur from ${span(found[i])}`); back.onclick = () => toggle(i);
+    row.append(go, back); li.append(row); return li;
+  }));
+  $("hint").textContent = removing ? "Click an outlined blur on the After video to remove it for as long as it lasts. Click it again to put it back. Nothing changes until you apply."
+    : blurs.length ? "If it moves, go to a later moment and drag the box onto it again. The blur follows between those positions."
     : "Something left showing? Pause there and draw a box over it on the After video. Zoom in for small things.";
   $("blurs").replaceChildren(...blurs.map((b, i) => {
     const li = document.createElement("li"), row = document.createElement("div");
@@ -282,7 +320,7 @@ function list() {
   $("save").disabled = dirty; $("save").title = dirty ? "Apply your changes first" : "";
 }
 layer.onpointerdown = e => {
-  if (e.button) return;
+  if (e.button || removing) return;
   e.preventDefault(); pause();
   const r = layer.getBoundingClientRect(), spot = e => [clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)];
   const [sx, sy] = spot(e), target = e.target.closest(".box"), resize = e.target.tagName === "I";
@@ -321,7 +359,7 @@ layer.onkeydown = e => {
   list(); draw();
 };
 $("middle").onclick = () => { pause(); create([0.45, 0.45, 0.55, 0.55]); layer.lastChild.focus(); };
-$("apply").onclick = async () => { if (await post("/blurs", {blurs})) show(); };
+$("apply").onclick = async () => { if (await post("/changes", {blurs, removed: [...removed]})) show(); };
 $("save").onclick = () => { location.href = "/download"; };
 
 send("/status").then(show);
