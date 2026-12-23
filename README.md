@@ -33,6 +33,23 @@ You get `redacted_video.mp4` next to the original, and `redacted_video.json`, wh
 | `--out` | `redacted_<name>.mp4` | Where to save it |
 | `--overwrite` | off | Replace an earlier result |
 
+### Compare and fix page
+
+```bash
+make page
+```
+
+This opens a page at `http://127.0.0.1:8766` that only your computer can reach. Drop in a video, and it shows before and after side by side, playing in step.
+
+If something was left showing:
+
+1. Pause where it first appears and draw a box over it on the **After** video. Zoom in for small things.
+2. If it moves, go to a later moment and drag the box onto it again. The blur follows a straight line between those positions, so add more for anything that turns or speeds up.
+3. A new blur lasts 2 seconds. Use **Start here** and **End here** to change that.
+4. Press **Apply changes**, watch it again, then download it.
+
+**Download before you close it.** The working copies of your video are deleted when you press Ctrl+C.
+
 **Which style?** `solid` is the only one that keeps nothing. Mosaic and blur leave a few average colours, and there is published research on guessing text back from those. Use `solid` when the stakes are high, above all for plates.
 
 ## How it works
@@ -72,13 +89,14 @@ Measured with `make eval` on the 16-second sample (1920×1080, 1,538 labelled fa
 - Small plates, because each frame is shrunk to 608 pixels wide for the plate model.
 - Anything else that identifies someone: voices, tattoos, clothing, name badges, house numbers, screens.
 - It also covers some things that aren't faces. That is deliberate: an extra blur costs less than a missed face.
+- The page can add blurs but not remove wrong ones.
 - In busy scenes the "check first" list can span most of the video. It does for the sample.
 - Output is 8-bit H.264. Subtitles are dropped, and variable frame rates become constant.
 
 ## Development
 
 ```bash
-make test     # logic, plus awkward files: no audio, phone rotation, variable frame rate, damaged endings
+make test     # logic, the page, plus awkward files: no audio, phone rotation, variable frame rate, damaged endings
 make eval     # the results above
 make sample   # rebuild the sample clip and its labels
 ```

@@ -1,7 +1,10 @@
-.PHONY: run test eval sample
+.PHONY: run page test eval sample
 
 run:
 	uv run python auto_blur.py assets/sample.mp4 --overwrite
+
+page:
+	uv run python page.py
 
 test:
 	uv run pytest -q

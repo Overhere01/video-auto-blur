@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video blur</title>
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#f3f4f7, #15171c); --card: light-dark(#fff, #1f222a); --ink: light-dark(#1b1e27, #e9ebf1);
+  --soft: light-dark(#585e6e, #a5abba); --edge: light-dark(#d5d8e0, #393e4b); --go: light-dark(#2c4fa3, #a3bcff); --on-go: light-dark(#fff, #101a35);
+  --warn: light-dark(#8f4a00, #f5b460); --pick: light-dark(#e4eafa, #28314a); --box: #ffb020; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 12px 24px; border-bottom: 1px solid var(--edge); background: var(--card); }
+h1 { font-size: 18px; margin: 0; } h2 { font-size: 20px; margin: 0 0 4px; } h3 { font-size: 16px; margin: 0; }
+#file { color: var(--soft); flex: 1 1 180px; overflow-wrap: anywhere; }
+main { max-width: 1400px; margin: 0 auto; padding: 20px 24px; }
+.soft { color: var(--soft); } p { margin: 0 0 12px; }
+button { font: inherit; font-weight: 600; padding: 7px 14px; min-height: 40px; border-radius: 8px; border: 1px solid var(--edge); background: var(--card); color: var(--ink); cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+.go { background: var(--go); color: var(--on-go); border-color: var(--go); }
+:focus-visible { outline: 3px solid var(--box); outline-offset: 2px; }
+select { font: inherit; padding: 8px 10px; min-height: 42px; border-radius: 8px; border: 1px solid var(--edge); background: var(--bg); color: var(--ink); width: 100%; }
+label { font-weight: 600; } input[type=range] { accent-color: var(--go); }
+#error { background: var(--card); border: 1px solid var(--warn); color: var(--warn); padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
+#drop { border: 2px dashed var(--edge); border-radius: 14px; padding: 72px 24px; text-align: center; background: var(--card); }
+#drop.over { border-color: var(--go); background: var(--pick); }
+#setup { max-width: 460px; margin: 40px auto; display: grid; gap: 16px; }
+#work { max-width: 520px; margin: 60px auto; text-align: center; } progress { width: 100%; height: 14px; accent-color: var(--go); }
+#pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+figure { margin: 0; min-width: 0; } figcaption { font-weight: 600; margin-bottom: 6px; }
+.view { overflow: auto; background: #0b0c10; border-radius: 10px; height: 58vh; display: flex; }
+.stage { position: relative; margin: auto; flex: none; }
+.stage video { display: block; width: 100%; height: 100%; }
+#layer { position: absolute; inset: 0; cursor: crosshair; touch-action: none; overflow: hidden; }
+.box { position: absolute; border: 2px solid var(--box); cursor: move; touch-action: none; }
+.new .box { backdrop-filter: blur(14px); background: #8886; }
+.box.off { border-style: dashed; backdrop-filter: none; background: none; }
+.playing .box { border-color: transparent; } .playing .off, .playing .box i { display: none; }
+.box.on { box-shadow: 0 0 0 2px #000a; }
+.box i { position: absolute; right: -9px; bottom: -9px; width: 18px; height: 18px; border-radius: 50%; background: var(--box); border: 2px solid #221500; cursor: nwse-resize; }
+#controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0; }
+#time { flex: 1 1 240px; min-width: 0; } #clock { font-variant-numeric: tabular-nums; min-width: 118px; }
+#zoomer { display: flex; align-items: center; gap: 8px; } #zoom { width: 110px; }
+#below { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.card { background: var(--card); border: 1px solid var(--edge); border-radius: 12px; padding: 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#blurs { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+#blurs li { border: 1px solid var(--edge); border-radius: 10px; padding: 8px; } #blurs li.on { border-color: var(--go); background: var(--pick); }
+#blurs .pick { border: 0; background: none; text-align: left; padding: 4px 6px; flex: 1; }
+@media (max-width: 760px) { main { padding: 14px; } #below { grid-template-columns: minmax(0, 1fr); } #pair { gap: 8px; } .view { height: 44vh; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Video blur</h1><span id="file"></span>
+  <button id="again" hidden>New video</button>
+  <button id="save" class="go" hidden>Download blurred video</button>
+</header>
+<main>
+  <div id="error" role="alert" hidden></div>
+
+  <section id="add">
+    <div id="drop">
+      <h2>Drop a video here</h2>
+      <p class="soft">It stays on this computer, and your original is not changed.</p>
+      <button id="choose" class="go">Choose a video</button>
+      <input id="picker" type="file" accept="video/*,.mkv" hidden>
+    </div>
+  </section>
+
+  <section id="setup" hidden>
+    <h2>Blur this video</h2>
+    <label>What to cover<select id="only"><option value="">Faces and license plates</option><option value="face">Faces only</option><option value="plate">License plates only</option></select></label>
+    <label>How to cover it<select id="style"><option value="mosaic">Large blocks</option><option value="gaussian">Smooth blur</option><option value="solid">Black box (hides the most)</option></select></label>
+    <button id="run" class="go">Blur the video</button>
+  </section>
+
+  <section id="work" hidden>
+    <h2 id="step"></h2>
+    <progress id="bar" max="1" value="0" aria-labelledby="step"></progress>
+    <p id="left" class="soft"></p>
+    <button id="stop">Stop</button>
+  </section>
+
+  <section id="compare" hidden>
+    <div id="pair">
+      <figure><figcaption>Before</figcaption><div class="view"><div class="stage"><video id="before" muted playsinline preload="auto"></video></div></div></figure>
+      <figure><figcaption>After</figcaption><div class="view"><div class="stage"><video id="after" playsinline preload="auto"></video><div id="layer"></div></div></div></figure>
+    </div>
+    <div id="controls">
+      <button id="play" class="go">Play</button>
+      <button id="back" aria-label="Back one frame">‹</button><button id="forward" aria-label="Forward one frame">›</button>
+      <input id="time" type="range" min="0" step="1" value="0" aria-label="Position in the video">
+      <span id="clock"></span>
+      <label id="zoomer">Zoom<input id="zoom" type="range" min="1" max="6" step="0.5" value="1"></label>
+    </div>
+    <div id="below">
+      <div class="card">
+        <h3>Your blurs</h3>
+        <p class="soft" id="hint"></p>
+        <ul id="blurs"></ul>
+        <div class="row"><button id="apply" class="go"></button><button id="middle">Add a box in the middle</button></div>
+      </div>
+      <div class="card">
+        <h3>Check these times first</h3>
+        <p class="soft">The tool was unsure here. It can't tell you what it missed completely, so watch the whole video before you share it.</p>
+        <div id="check" class="row"></div>
+        <p id="problems" class="soft"></p>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id), before = $("before"), after = $("after"), layer = $("layer");
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+let job = {state: "empty"}, blurs = [], picked = -1, dirty = false, now = 0, playing = false, version = null, began = 0, step = "", sending = false;
+
+async function send(path, body, headers = {}) {
+  let answer;
+  try {
+    const r = await fetch(path, body === undefined ? {} : {method: "POST", body, headers});
+    answer = await r.json();
+  } catch { answer = {error: "The page's program has stopped running. Start it again from the terminal."}; }
+  $("error").hidden = !answer.error; $("error").textContent = answer.error || "";
+  if (answer.state) job = answer;
+  return !answer.error;
+}
+const post = (path, data) => send(path, JSON.stringify(data));
+
+function show() {
+  $("add").hidden = job.state !== "empty"; $("setup").hidden = job.state !== "loaded";
+  $("work").hidden = job.state !== "running"; $("compare").hidden = job.state !== "ready";
+  $("again").hidden = !["loaded", "ready"].includes(job.state); $("save").hidden = job.state !== "ready";
+  $("file").textContent = job.name || "";
+  if (job.state === "running") { pause(); poll(); }
+  if (job.state === "ready") ready();
+}
+
+// Adding a video
+async function add(file) {
+  if (!file || sending) return;
+  sending = true; $("choose").disabled = true; $("choose").textContent = "Opening…";
+  await send("/video", file, {"X-Name": encodeURIComponent(file.name)});
+  sending = false; $("choose").disabled = false; $("choose").textContent = "Choose a video"; $("picker").value = "";
+  blurs = []; picked = -1; dirty = false; now = 0; version = null; show();
+}
+$("choose").onclick = () => $("picker").click();
+$("picker").onchange = e => add(e.target.files[0]);
+addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
+addEventListener("dragleave", () => $("drop").classList.remove("over"));
+addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over"); if (job.state === "empty") add(e.dataTransfer.files[0]); });
+$("again").onclick = () => {
+  if (job.state === "ready" && !confirm("Start a new video? Download this one first if you want to keep it.")) return;
+  pause(); job = {state: "empty"}; show();
+};
+addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+
+// Working
+$("run").onclick = async () => { await post("/run", {only: $("only").value, style: $("style").value}); show(); };
+$("stop").onclick = () => post("/stop", {});
+async function poll() {
+  if (step !== job.step) { step = job.step; began = Date.now(); }
+  const part = job.total ? Math.min(1, job.done / job.total) : 0, spent = (Date.now() - began) / 1000;
+  $("step").textContent = job.step; $("bar").value = part;
+  $("left").textContent = `${Math.round(part * 100)}%` + (spent > 3 && part > 0.03 ? `, about ${Math.max(1, Math.round(spent / part - spent))} seconds left` : "");
+  await new Promise(r => setTimeout(r, 400));
+  if (job.state !== "running") return;
+  if (!await send("/status")) return setTimeout(poll, 2000);
+  if (job.state === "running") return poll();
+  step = "";
+  if (job.error) { $("error").hidden = false; $("error").textContent = job.error; }
+  show();
+}
+
+// Showing the pair
+function ready() {
+  if (version !== job.version) {
+    version = job.version; blurs = structuredClone(job.blurs); dirty = false; picked = Math.min(picked, blurs.length - 1);
+    before.src = "/before.mp4?" + version; after.src = "/after.mp4?" + version;
+    after.onloadedmetadata = () => { size(); seek(now); };
+    before.onloadedmetadata = () => seek(now);
+  }
+  $("time").max = job.total - 1;
+  $("check").replaceChildren(...job.check.map(([a, b]) => {
+    const e = document.createElement("button"); e.textContent = `${clock(a * job.fps)} to ${clock(b * job.fps)}`;
+    e.onclick = () => { pause(); seek(Math.floor(a * job.fps + 0.5)); }; return e;
+  }));
+  if (!job.check.length) $("check").textContent = "None.";
+  $("problems").textContent = job.problems.length ? "Part of the video was damaged: " + job.problems[0] : "";
+  list(); draw();
+}
+const views = document.querySelectorAll(".view");
+function size() {
+  if (!after.videoWidth) return;
+  const v = views[1], cx = (v.scrollLeft + v.clientWidth / 2) / v.scrollWidth, cy = (v.scrollTop + v.clientHeight / 2) / v.scrollHeight;
+  const k = Math.min(v.offsetWidth / after.videoWidth, v.offsetHeight / after.videoHeight) * $("zoom").value;
+  document.querySelectorAll(".stage").forEach(s => { s.style.width = after.videoWidth * k + "px"; s.style.height = after.videoHeight * k + "px"; });
+  v.scrollLeft = cx * v.scrollWidth - v.clientWidth / 2; v.scrollTop = cy * v.scrollHeight - v.clientHeight / 2;
+}
+$("zoom").oninput = size; addEventListener("resize", size);
+views.forEach((v, i) => v.onscroll = () => { views[1 - i].scrollLeft = v.scrollLeft; views[1 - i].scrollTop = v.scrollTop; });
+
+const clock = n => { const t = Math.round(n / job.fps * 10) / 10; return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`; };
+function seek(n) {
+  now = clamp(n, 0, job.total - 1);
+  before.currentTime = after.currentTime = (now + 0.5) / job.fps;  // the middle of the frame, so rounding can't land on its neighbour
+  draw();
+}
+function pause() {
+  if (!playing) return;
+  playing = false; before.pause(); after.pause(); seek(now);
+}
+async function play() {
+  if (now >= job.total - 1) seek(0);
+  playing = true; draw();
+  try { await Promise.all([before.play(), after.play()]); } catch { return pause(); }
+  requestAnimationFrame(tick);
+}
+function tick() {
+  if (!playing) return;
+  now = clamp(Math.floor(after.currentTime * job.fps), 0, job.total - 1);
+  if (after.ended || now >= job.total - 1) return pause();
+  if (!before.seeking && Math.abs(before.currentTime - after.currentTime) > 0.07) before.currentTime = after.currentTime;
+  draw(); requestAnimationFrame(tick);
+}
+$("play").onclick = () => playing ? pause() : play();
+$("back").onclick = () => { pause(); seek(now - 1); };
+$("forward").onclick = () => { pause(); seek(now + 1); };
+$("time").oninput = () => { const n = +$("time").value; pause(); seek(n); };
+
+// Blurs a person draws: positions at certain frames, joined by straight lines
+function at(b, n) {
+  const p = b.points, next = p.findIndex(q => q[0] >= n);
+  if (next === 0) return p[0].slice(1);
+  if (next < 0) return p.at(-1).slice(1);
+  const a = p[next - 1], z = p[next], f = (n - a[0]) / (z[0] - a[0]);
+  return [1, 2, 3, 4].map(i => a[i] + (z[i] - a[i]) * f);
+}
+function place(b, box) {
+  b.points = b.points.filter(p => p[0] !== now).concat([[now, ...box]]).sort((p, q) => p[0] - q[0]);
+  b.start = Math.min(b.start, now); b.end = Math.max(b.end, now); dirty = true;
+}
+function create(box) {
+  blurs.push({start: now, end: Math.min(job.total - 1, now + Math.round(2 * job.fps)), points: [[now, ...box]]});
+  picked = blurs.length - 1; dirty = true; list(); draw();
+}
+function style(e, [x0, y0, x1, y1]) {
+  Object.assign(e.style, {left: x0 * 100 + "%", top: y0 * 100 + "%", width: (x1 - x0) * 100 + "%", height: (y1 - y0) * 100 + "%"});
+}
+function draw() {
+  $("time").value = now; $("clock").textContent = `${clock(now)} of ${clock(job.total - 1)}`;
+  $("play").textContent = playing ? "Pause" : "Play";
+  layer.className = (playing ? "playing " : "") + (dirty ? "new" : "");
+  while (layer.children.length > blurs.length) layer.lastChild.remove();
+  while (layer.children.length < blurs.length) {
+    const e = document.createElement("div"); e.className = "box"; e.tabIndex = 0; e.setAttribute("role", "group"); e.append(document.createElement("i")); layer.append(e);
+  }
+  blurs.forEach((b, i) => {
+    const e = layer.children[i], live = now >= b.start && now <= b.end;
+    e.hidden = !live && i !== picked;
+    e.className = "box" + (live ? "" : " off") + (i === picked ? " on" : "");
+    e.setAttribute("aria-label", `Blur ${i + 1}. Arrow keys move it, Shift and arrow keys resize it.`);
+    style(e, at(b, now));
+  });
+}
+function list() {
+  $("hint").textContent = blurs.length ? "If it moves, go to a later moment and drag the box onto it again. The blur follows between those positions."
+    : "Something left showing? Pause there and draw a box over it on the After video. Zoom in for small things.";
+  $("blurs").replaceChildren(...blurs.map((b, i) => {
+    const li = document.createElement("li"), row = document.createElement("div");
+    const button = (text, act, name = "") => { const e = document.createElement("button"); e.textContent = text; e.className = name; if (!name) e.setAttribute("aria-label", `${text}, blur ${i + 1}`); e.onclick = () => { pause(); act(); list(); draw(); }; return e; };
+    if (i === picked) li.className = "on";
+    row.className = "row";
+    row.append(button(`Blur ${i + 1}: ${clock(b.start)} to ${clock(b.end)}`, () => { picked = i; if (now < b.start || now > b.end) seek(b.start); }, "pick"),
+      button("Start here", () => { b.start = now; b.end = Math.max(b.end, now); picked = i; dirty = true; }),
+      button("End here", () => { b.end = now; b.start = Math.min(b.start, now); picked = i; dirty = true; }),
+      button("Delete", () => { blurs.splice(i, 1); picked = -1; dirty = true; }));
+    li.append(row); return li;
+  }));
+  $("apply").disabled = !dirty; $("apply").textContent = dirty ? "Apply changes" : "No changes to apply";
+  $("save").disabled = dirty; $("save").title = dirty ? "Apply your changes first" : "";
+}
+layer.onpointerdown = e => {
+  if (e.button) return;
+  e.preventDefault(); pause();
+  const r = layer.getBoundingClientRect(), spot = e => [clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)];
+  const [sx, sy] = spot(e), target = e.target.closest(".box"), resize = e.target.tagName === "I";
+  let box = null, ghost = target;
+  if (target) { picked = [...layer.children].indexOf(target); list(); draw(); target.focus({preventScroll: true}); }
+  else { ghost = document.createElement("div"); ghost.className = "box on"; layer.append(ghost); style(ghost, [sx, sy, sx, sy]); }
+  const old = target && at(blurs[picked], now);
+  layer.setPointerCapture(e.pointerId);
+  layer.onpointermove = e => {
+    const [x, y] = spot(e);
+    if (!target) box = [Math.min(sx, x), Math.min(sy, y), Math.max(sx, x), Math.max(sy, y)];
+    else if (resize) box = [old[0], old[1], clamp(old[2] + x - sx, old[0] + 0.005, 1), clamp(old[3] + y - sy, old[1] + 0.005, 1)];
+    else box = shift(old, x - sx, y - sy);
+    style(ghost, box);
+  };
+  layer.onpointerup = layer.onpointercancel = e => {
+    layer.onpointermove = layer.onpointerup = layer.onpointercancel = null;
+    if (!target) ghost.remove();
+    if (e.type === "pointerup" && box) {
+      if (target) place(blurs[picked], box);
+      else if ((box[2] - box[0]) * r.width > 4 && (box[3] - box[1]) * r.height > 4) return create(box);
+    }
+    list(); draw();
+  };
+};
+function shift(b, dx, dy) {
+  dx = clamp(dx, -b[0], 1 - b[2]); dy = clamp(dy, -b[1], 1 - b[3]);
+  return [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy];
+}
+layer.onkeydown = e => {
+  const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key], i = [...layer.children].indexOf(e.target);
+  if (!d || i < 0) return;
+  e.preventDefault(); pause(); picked = i;
+  const b = at(blurs[i], now), s = 0.01;
+  place(blurs[i], e.shiftKey ? [b[0], b[1], clamp(b[2] + d[0] * s, b[0] + 0.005, 1), clamp(b[3] + d[1] * s, b[1] + 0.005, 1)] : shift(b, d[0] * s, d[1] * s));
+  list(); draw();
+};
+$("middle").onclick = () => { pause(); create([0.45, 0.45, 0.55, 0.55]); layer.lastChild.focus(); };
+$("apply").onclick = async () => { if (await post("/blurs", {blurs})) show(); };
+$("save").onclick = () => { location.href = "/download"; };
+
+send("/status").then(show);
+</script>
+</body>
+</html>

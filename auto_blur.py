@@ -285,6 +285,57 @@ def spans(frames, fps):
     return [[round(float(a / fps), 2), round(float((b + 1) / fps), 2)] for a, b in out]
 
 
+def drawn_boxes(blurs, total, width, height):
+    """Boxes per frame for blurs a person drew.
+
+    Each blur is {"start", "end", "points": [[frame, x0, y0, x1, y1], ...]}, with positions from 0 to 1 across the
+    picture. Between points the box moves in a straight line; before the first and after the last it stays put.
+    """
+    masks = [[] for _ in range(total)]
+    for b in blurs:
+        points = np.array(sorted(b["points"]), dtype=float)
+        if points.ndim != 2 or points.shape[1] != 5 or not np.isfinite(points).all():
+            raise ValueError("A blur needs at least one position, as a frame and four numbers.")
+        x0, y0, x1, y1 = points[:, 1:].T
+        if points[:, 1:].min() < 0 or points[:, 1:].max() > 1 or (x1 <= x0).any() or (y1 <= y0).any():
+            raise ValueError("A blur is outside the picture.")
+        start, end = int(b["start"]), int(b["end"])
+        if not 0 <= start <= end < total:
+            raise ValueError("A blur starts or ends outside the video.")
+        for n in range(start, end + 1):
+            box = [np.interp(n, points[:, 0], side) for side in (x0, y0, x1, y1)]
+            masks[n].append((box[0] * width, box[1] * height, box[2] * width, box[3] * height))
+    return masks
+
+
+def write_video(src, path, info, masks, style, progress=None):
+    """Write the video again with the boxes in masks (one list per frame) covered."""
+    with tempfile.TemporaryFile() as log:
+        writer = open_writer(str(path.resolve()), src, info, log)
+        written = 0
+        try:
+            for frame in read_frames(src, info):
+                if written >= len(masks):
+                    raise RuntimeError("The video decoded differently the second time. Nothing was saved.")
+                frame = frame.copy()
+                redact(frame, masks[written], style)
+                writer.stdin.write(frame)
+                written += 1
+                if progress:
+                    progress(written)
+            writer.stdin.close()
+        except BrokenPipeError:
+            pass  # ffmpeg stopped early; its exit code and log are reported below
+        except BaseException:
+            writer.kill()
+            raise
+        finally:
+            code = writer.wait()
+        if code or written != len(masks):
+            log.seek(0)
+            raise RuntimeError(f"The video could not be written. {log.read().decode(errors='replace').strip()}")
+
+
 def blur_video(source, output, classes=CLASSES, style="mosaic", hold=5, padding=0.15, overwrite=False, say=print):
     source, output = Path(source), Path(output)
     report_path = output.with_suffix(".json")
@@ -313,28 +364,7 @@ def blur_video(source, output, classes=CLASSES, style="mosaic", hold=5, padding=
     # Written under another name first, so an interrupted run never leaves a video that looks finished.
     partial = output.with_name(f".{output.stem}.partial.mp4")
     try:
-        with tempfile.TemporaryFile() as log:
-            writer = open_writer(str(partial.resolve()), src, info, log)
-            written = 0
-            try:
-                for frame in read_frames(src, info):
-                    if written >= total:
-                        raise RuntimeError("The video decoded differently the second time. Nothing was saved.")
-                    frame = frame.copy()
-                    redact(frame, masks[written], style)
-                    writer.stdin.write(frame)
-                    written += 1
-                writer.stdin.close()
-            except BrokenPipeError:
-                pass  # ffmpeg stopped early; its exit code and log are reported below
-            except BaseException:
-                writer.kill()
-                raise
-            finally:
-                code = writer.wait()
-            if code or written != total:
-                log.seek(0)
-                raise RuntimeError(f"The video could not be written. {log.read().decode(errors='replace').strip()}")
+        write_video(src, partial, info, masks, style)
         report = {
             "source": source.name,
             "output": output.name,
