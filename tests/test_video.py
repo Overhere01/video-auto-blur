@@ -101,6 +101,16 @@ def test_audio_mp4_cannot_hold_is_converted(tmp_path):
     assert [s["codec_name"] for s in streams(out)["streams"] if s["codec_type"] == "audio"] == ["aac"]
 
 
+def test_second_track_in_another_format_is_left_out(tmp_path):
+    """iPhones store ordinary sound plus a spatial track that ffmpeg cannot decode."""
+    src = tmp_path / "two.mov"
+    ffmpeg("-f", "lavfi", "-i", "testsrc=s=320x240:d=1", "-f", "lavfi", "-i", "sine=d=1", "-map", "0", "-map", "1", "-map", "1",
+           "-c:a:0", "aac", "-c:a:1", "pcm_s16le", src)
+    out, report = run(src, tmp_path)
+    assert [s["codec_name"] for s in streams(out)["streams"] if s["codec_type"] == "audio"] == ["aac"]
+    assert report["audio_tracks_dropped"] == ["pcm_s16le"]
+
+
 def test_damaged_ending_is_reported(tmp_path, clip):
     src = tmp_path / "cut.ts"
     ffmpeg("-i", clip, "-c", "copy", src)

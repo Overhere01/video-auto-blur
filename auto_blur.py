@@ -54,7 +54,7 @@ def probe(path):
         "index": v["index"], "width": w, "height": h, "fps": fps, "matrix": matrix,
         "sar": sar if not sar.startswith("0") and not sar.endswith("/0") else "1/1",
         "trc": v.get("color_transfer"), "primaries": v.get("color_primaries"),
-        "audio": [s["codec_name"] for s in streams if s["codec_type"] == "audio"],
+        "audio": [s.get("codec_name", "unknown") for s in streams if s["codec_type"] == "audio"],
     }
 
 
@@ -88,14 +88,18 @@ def read_frames(path, info, problems=None):
 
 
 def open_writer(path, source, info, log):
-    copy = all(a in MP4_AUDIO for a in info["audio"])
+    # iPhones add a second, spatial track that ffmpeg cannot read. Keep the tracks MP4 can hold as they are;
+    # only when there are none, convert the first.
+    ready = [i for i, a in enumerate(info["audio"]) if a in MP4_AUDIO]
+    sound = [x for i in ready for x in ("-map", f"1:a:{i}")] + ["-c:a", "copy"] if ready else [
+        "-map", "1:a:0?", "-c:a", "aac", "-b:a", "192k"]
     m = info["matrix"]
     tags = [x for flag, value in (("-color_trc", info["trc"]), ("-color_primaries", info["primaries"]))
             if value and value != "unknown" for x in (flag, value)]
     return subprocess.Popen(
         ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
          "-s", f"{info['width']}x{info['height']}", "-r", str(info["fps"]), "-i", "-", "-i", source,
-         "-map", "0:v", "-map", "1:a?", "-c:a", *(["copy"] if copy else ["aac", "-b:a", "192k"]),
+         "-map", "0:v", *sound,
          "-vf", f"scale=out_color_matrix={m}:out_range=tv:{ACCURATE},pad=ceil(iw/2)*2:ceil(ih/2)*2,"
                 f"setsar={info['sar']},format=yuv420p",
          "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-colorspace", m, "-color_range", "tv", *tags,
@@ -294,6 +298,8 @@ def blur_video(source, output, classes=CLASSES, style="mosaic", hold=5, padding=
     src = str(source.resolve())
     info, problems = probe(src), []
 
+    ready = [a for a in info["audio"] if a in MP4_AUDIO]
+    dropped = [a for a in info["audio"] if a not in MP4_AUDIO] if ready else info["audio"][1:]
     say("Looking for " + " and ".join(f"{c}s" for c in classes) + "...")
     detections = detect_all(read_frames(src, info, problems), classes)
     total = len(detections)
@@ -344,6 +350,7 @@ def blur_video(source, output, classes=CLASSES, style="mosaic", hold=5, padding=
             ],
             "flagged_timestamps": spans(check, info["fps"]),
             "decode_problems": problems,
+            "audio_tracks_dropped": dropped,
             "note": "Flagged times are where the tool was unsure. It cannot list what it missed entirely, "
                     "so watch the whole video before sharing it.",
         }
@@ -378,6 +385,8 @@ def main(argv=None):
     print(f"Saved {out} and {out.with_suffix('.json').name}")
     if report["decode_problems"]:
         print("Warning: part of the video was damaged:", report["decode_problems"][0])
+    if report["audio_tracks_dropped"]:
+        print("Left out extra audio tracks:", ", ".join(report["audio_tracks_dropped"]))
     if times := report["flagged_timestamps"]:
         print("Check these times first (seconds):", ", ".join(f"{a}-{b}" for a, b in times))
     print("Watch the whole video before sharing it: the tool cannot tell you what it missed.")
