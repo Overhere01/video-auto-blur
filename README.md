@@ -50,6 +50,8 @@ If something was left showing:
 
 If something is blurred that shouldn't be, press **Remove wrong blurs** and click its outline on the After video. That removes it for as long as it lasts, which can be longer than the moment you're looking at, so watch those times again after applying. **Put back** undoes it.
 
+**Reset changes** undoes everything you've drawn or removed and goes back to the tool's own result.
+
 **Download before you close it.** The working copies of your video are deleted when you press Ctrl+C.
 
 **Which style?** `solid` is the only one that keeps nothing. Mosaic and blur leave a few average colours, and there is published research on guessing text back from those. Use `solid` when the stakes are high, above all for plates.
