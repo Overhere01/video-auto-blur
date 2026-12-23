@@ -1,0 +1,18 @@
+[project]
+name = "video-auto-blur"
+version = "1.0.0"
+description = "Blur faces and license plates in a video, entirely on your own computer"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12,<3.14"
+dependencies = ["numpy", "onnxruntime", "opencv-python"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

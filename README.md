@@ -1,0 +1,90 @@
+# video-auto-blur
+
+Blurs the faces and license plates in a video so you can share it. Everything happens on your own computer, and your original file is never changed.
+
+![The sample clip before and after](assets/before_after.gif)
+
+*The sample clip uses paintings and invented plate numbers, so no real bystander appears in it.*
+
+> **Watch the whole result before you share it.** No detector finds every face. The report tells you where the tool was unsure, but it cannot tell you what it missed completely.
+
+## Quick start
+
+You need [uv](https://docs.astral.sh/uv/) and ffmpeg (`brew install ffmpeg`). The models are included, so nothing is downloaded when it runs.
+
+```bash
+make run
+```
+
+That blurs the sample clip. For your own video:
+
+```bash
+uv run python auto_blur.py path/to/video.mp4
+```
+
+You get `redacted_video.mp4` next to the original, and `redacted_video.json`, which lists what was covered and which times to check first.
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `--only face` / `--only plate` | both | Blur just one kind |
+| `--style mosaic` / `gaussian` / `solid` | `mosaic` | Large blocks, a smooth blur, or a black box |
+| `--padding` | `0.15` | Extra cover on each side, as a share of the box |
+| `--hold` | `5` | Frames to keep covering before and after each sighting |
+| `--out` | `redacted_<name>.mp4` | Where to save it |
+| `--overwrite` | off | Replace an earlier result |
+
+**Which style?** `solid` is the only one that keeps nothing. Mosaic and blur leave a few average colours, and there is published research on guessing text back from those. Use `solid` when the stakes are high, above all for plates.
+
+## How it works
+
+1. **Find.** Every frame is checked for faces ([YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)) and plates (a YOLOv9 model from [open-image-models](https://github.com/ankandrew/open-image-models)). Faces are searched for twice, at full size and on a small copy, because YuNet misses close-ups over about 300 pixels.
+2. **Follow.** Sightings of the same thing are joined up. If it disappears for up to a second, the frames between are covered along its path. A few frames before the first sighting and after the last are covered too.
+3. **Cover.** The video is read a second time and the pixels are overwritten. However big the face, it becomes at most 6 blocks along its longer side.
+4. **Save.** The audio is copied across. Location, device name and dates are removed. The result only gets its final name once it is complete.
+
+## Results
+
+Measured with `make eval` on the 16-second sample (1920×1080, 1,538 labelled faces and plates) on an Apple M5 Pro. "Covered" means at least 90% of the visible face or plate was hidden.
+
+| Setup | Faces covered | Plates covered | Gaps |
+| --- | --- | --- | --- |
+| Each frame on its own | 73.1% | 85.9% | 22.17% |
+| + 15% padding | 100.0% | 97.9% | 0.59% |
+| + filling gaps between sightings | 100.0% | 98.5% | 0.39% |
+| + 5 frames before and after (default) | 100.0% | 98.7% | 0.39% |
+
+| Goal | Target | Measured |
+| --- | --- | --- |
+| Faces and plates covered | 98% | 100% and 98.7% |
+| Gaps in cover | 0.5% or less | 0.39% |
+| Speed, start to finish | 30 frames a second | 35 |
+| Original unchanged, audio identical | yes | yes |
+| Memory | under 1.5 GB | **1.8 GB, missed** |
+
+**Don't expect these numbers on real footage.** The sample is pictures sliding across a wall, there are only 12 of them, and the face labels began as the detector's own boxes on the large stills, checked by eye. It tests following, gap filling and speed. It says little about crowds, darkness or people turning away. For real photos, the models' authors report:
+
+- YuNet: average precision of 0.88 on easy faces and 0.75 on hard ones (WIDER Face).
+- The plate model: finds 91.7% of plates in single images.
+
+## What it misses or doesn't do
+
+- Faces that are sideways, upside down, seen from behind, heavily covered or very small.
+- Small plates, because each frame is shrunk to 608 pixels wide for the plate model.
+- Anything else that identifies someone: voices, tattoos, clothing, name badges, house numbers, screens.
+- It also covers some things that aren't faces. That is deliberate: an extra blur costs less than a missed face.
+- In busy scenes the "check first" list can span most of the video. It does for the sample.
+- Output is 8-bit H.264. Subtitles are dropped, and variable frame rates become constant.
+
+## Development
+
+```bash
+make test     # logic, plus awkward files: no audio, phone rotation, variable frame rate, damaged endings
+make eval     # the results above
+make sample   # rebuild the sample clip and its labels
+```
+
+One test runs the tool with the network blocked (macOS only).
+
+## Licence
+
+The code is [MIT](LICENSE). The models have [their own MIT licences](models/LICENSES.txt), and the sample pictures are [public domain or CC0](evals/CREDITS.md).
