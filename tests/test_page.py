@@ -14,6 +14,7 @@ import pytest
 
 import page
 from auto_blur import drawn_boxes, plan_masks, probe, read_frames
+from evals import make_demo
 
 SAMPLE = Path(__file__).parent.parent / "assets/sample.mp4"
 RUN = {"only": "", "style": "mosaic"}
@@ -172,3 +173,11 @@ def test_starting_twice_opens_the_running_page(ask, monkeypatch):
 def test_drawn_box_stays_put_outside_its_positions():
     masks = drawn_boxes([{"start": 0, "end": 3, "points": [[2, 0.5, 0.5, 1, 1]]}], 5, 100, 200)
     assert masks == [[(50, 100, 100, 200)]] * 4 + [[]]
+
+
+def test_public_demo_is_up_to_date():
+    assert (make_demo.DOCS / "index.html").read_text() == make_demo.html(), "run: make demo"
+    status, found = (json.loads((make_demo.DOCS / f"{name}.json").read_text()) for name in ("status", "found"))
+    assert status["state"] == "ready" and found
+    for video in ("before.mp4", "after.mp4"):
+        assert len(frames(make_demo.DOCS / video)) == status["total"]

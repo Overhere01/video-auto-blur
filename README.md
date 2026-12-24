@@ -2,6 +2,8 @@
 
 Blurs the faces and license plates in a video so you can share it. Everything happens on your own computer, and your original file is never changed.
 
+**[Try the demo](https://overhere01.github.io/video-auto-blur/)** on a sample video, with nothing to install.
+
 ![The sample clip before and after](assets/before_after.gif)
 
 *The sample clip uses paintings and invented plate numbers, so no real bystander appears in it.*
@@ -102,6 +104,7 @@ Measured with `make eval` on the 16-second sample (1920×1080, 1,538 labelled fa
 make test     # logic, the page, plus awkward files: no audio, phone rotation, variable frame rate, damaged endings
 make eval     # the results above
 make sample   # rebuild the sample clip and its labels
+make demo     # rebuild the public demo in docs/ after changing page.html
 ```
 
 One test runs the tool with the network blocked (macOS only).
