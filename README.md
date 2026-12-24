@@ -1,6 +1,6 @@
 # video-auto-blur
 
-Blurs the faces and license plates in a video so you can share it. Everything happens on your own computer, and your original file is never changed.
+This tool finds faces and license plates in your videos and permanently blurs or pixelates them. It checks every frame and follows each face or plate as it moves, so the blur stays steady. Everything runs offline on your own computer, and your original file is never changed.
 
 **[Try the demo](https://overhere01.github.io/video-auto-blur/)** on a sample video, with nothing to install.
 
@@ -9,6 +9,14 @@ Blurs the faces and license plates in a video so you can share it. Everything ha
 *The sample clip uses paintings and invented plate numbers, so no real bystander appears in it.*
 
 > **Watch the whole result before you share it.** No detector finds every face. The report tells you where the tool was unsure, but it cannot tell you what it missed completely.
+
+## Who it's for
+
+It's for legal, research, media and operations teams that need to share video without exposing bystanders or paying for a cloud redaction service.
+
+Dashcam, bodycam, research, marketing and operations footage often shows the faces and plates of people who just happened to be there. You can cover them by hand in a video editor, but it's slow and expensive, and it's easy to miss someone.
+
+Automating the work can save much of the time spent masking by hand, with no per-minute cloud fees. You still need to watch the result and fix anything it missed. Automating also lowers the risk of accidentally revealing someone's identity and facing a GDPR or other privacy complaint, or a lawsuit.
 
 ## Quick start
 
