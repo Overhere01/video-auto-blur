@@ -88,6 +88,12 @@ Add this to your assistant's MCP settings (for Claude Desktop, `claude_desktop_c
 }
 ```
 
+For Claude Code, run this instead:
+
+```bash
+claude mcp add --scope user video-auto-blur -- /full/path/to/uv --directory /full/path/to/video-auto-blur run python mcp_server.py /full/path/to/your/videos
+```
+
 The last path is the only folder it may open videos from. Add more after it if you need them. Run `uv sync` in this folder once first, so the assistant isn't kept waiting while things install.
 
 | Tool | What it does |

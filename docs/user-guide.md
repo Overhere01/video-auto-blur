@@ -18,7 +18,7 @@ This tool finds faces and license plates in a video and covers them. It runs on 
 
 | Way | Best for |
 | --- | --- |
-| **Ask an assistant**, such as Claude Desktop | Asking in plain words, with your videos in one folder |
+| **Ask an assistant**, such as Claude Desktop or Claude Code | Asking in plain words, with your videos in one folder |
 | **Use the page on its own** | Dropping in a video from anywhere, with no assistant involved |
 
 Both use the same page to check and fix the result. To try that page first, with nothing to install, open the [demo](https://overhere01.github.io/video-auto-blur/).
@@ -57,7 +57,11 @@ mkdir -p ~/Movies/ToBlur
 which uv; pwd
 ```
 
-**5. Add the tool to Claude Desktop.** Open its settings file:
+**5. Add the tool to your assistant.** Follow the steps for the one you use.
+
+### Claude Desktop
+
+Open its settings file:
 
 ```bash
 open -e ~/Library/Application\ Support/Claude/claude_desktop_config.json
@@ -76,11 +80,29 @@ Add the `video-auto-blur` part below, using your own paths. If the file already 
 }
 ```
 
-**6. Quit Claude Desktop with Cmd+Q, then open it again.** Allow the tools if Claude asks, and allow access to the folder if your Mac asks.
+Quit Claude Desktop with Cmd+Q, then open it again. Allow the tools if Claude asks, and allow access to the folder if your Mac asks.
+
+### Claude Code
+
+Run this in the Terminal, using your own paths:
+
+```bash
+claude mcp add --scope user video-auto-blur -- /opt/homebrew/bin/uv --directory /Users/you/video-auto-blur run python mcp_server.py /Users/you/Movies/ToBlur
+```
+
+`--scope user` makes it available whichever folder you work in. To check it, run `claude mcp get video-auto-blur`, which should say **Connected**. Then start a new session, and allow the tools when Claude asks.
+
+To remove it later, run `claude mcp remove video-auto-blur -s user`.
+
+### Other assistants
+
+Any app that can run local MCP servers should work, but only the two above have been tested. Use the same command and paths in its MCP settings. Claude on the web or on a phone can't use it, because the tool runs on your computer.
+
+Each app runs its own copy of the tool, so save a video in the same app you started it in.
 
 ## Blur a video with an assistant
 
-Put your video in the `ToBlur` folder, then start a new chat.
+Put your video in the `ToBlur` folder, then start a new chat or session.
 
 | Step | What to say | What happens |
 | --- | --- | --- |
@@ -156,7 +178,8 @@ Your browser opens the page. Leave the Terminal window open while you work.
 
 | What you see | What to do |
 | --- | --- |
-| **The assistant doesn't have the tool** | Check the paths in the settings file, then quit with Cmd+Q and reopen it. If it still fails, read `~/Library/Logs/Claude/mcp-server-video-auto-blur.log`. |
+| **Claude Desktop doesn't have the tool** | Check the paths in the settings file, then quit with Cmd+Q and reopen it. If it still fails, read `~/Library/Logs/Claude/mcp-server-video-auto-blur.log`. |
+| **Claude Code doesn't have the tool** | Run `claude mcp get video-auto-blur` to see its status and paths. Start a new session after any change. |
 | **"ffmpeg was not found"** | Run `brew install ffmpeg`. |
 | **"Only videos in these folders can be opened"** | Move the video into your `ToBlur` folder. |
 | **"The last result has not been saved"** | Say "Save it", or tell the assistant it can throw that result away. |
