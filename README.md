@@ -10,6 +10,8 @@ This tool finds faces and license plates in your videos and permanently blurs or
 
 > **Watch the whole result before you share it.** No detector finds every face. The report tells you where the tool was unsure, but it cannot tell you what it missed completely.
 
+**New to it?** The [user's guide](docs/user-guide.md) covers setup, blurring, checking and fixing, step by step.
+
 ## Who it's for
 
 It's for legal, research, media and operations teams that need to share video without exposing bystanders or paying for a cloud redaction service.
