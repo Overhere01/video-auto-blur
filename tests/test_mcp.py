@@ -87,7 +87,8 @@ def test_blur_review_change_and_save(place):
                 await anyio.sleep(0.1)
             assert b"<title>Video blur</title>" in urlopen(address).read()
 
-            assert "redacted_clip.mp4" in (await call("save_video"))[1]
+            text = (await call("save_video"))[1]
+            assert "redacted_clip.mp4" in text and "No changes from the page" in text
             first = (place / "videos/redacted_clip.mp4").read_bytes()
             assert (await finish(call))["saved"]
 
@@ -96,22 +97,31 @@ def test_blur_review_change_and_save(place):
             urlopen(Request(f"{address}/changes", json.dumps({"blurs": [blur], "removed": []}).encode(),
                             {"Origin": address})).read()
             assert not (await finish(call))["saved"]
-            assert "redacted_clip_2.mp4" in (await call("save_video"))[1]
+            text = (await call("save_video"))[1]
+            assert "redacted_clip_2.mp4" in text and "1 drawn, 0 wrong blurs removed" in text
             assert (place / "videos/redacted_clip.mp4").read_bytes() == first
             assert (place / "videos/redacted_clip_2.mp4").read_bytes() != first
             assert not (await call("start_blur", video="clip.mp4", cover="faces", style="mosaic"))[0]
             await finish(call)
             assert not (await call("start_blur", video="clip.mp4", discard_unsaved=True))[0]
 
-            # A video the user drops on the page is theirs: its name stays off the assistant's side.
+            # A video the user drops on the page can be saved, but its name stays off the assistant's side.
             await finish(call)
-            urlopen(Request(f"{address}/video", original, {"Origin": address, "X-Name": "private.mp4"})).read()
-            assert "private" not in (await call("check_progress"))[1]
+            for name in ("mine.mp4", "..%2F..%2Fmi%00ne.mp4"):  # the second tries to leave the folder
+                urlopen(Request(f"{address}/video", original, {"Origin": address, "X-Name": name})).read()
+                assert (await call("save_video"))[0]  # not blurred yet
+                urlopen(Request(f"{address}/run", b'{"only": "", "style": "solid"}', {"Origin": address})).read()
+                while json.load(urlopen(f"{address}/status"))["state"] == "running":
+                    await anyio.sleep(0.1)
+                assert "mine" not in (await call("check_progress"))[1]
+                error, text = await call("save_video")
+                assert not error and "mine" not in text and str(place / "videos") in text, text
 
     anyio.run(go)
     assert (place / "videos/clip.mp4").read_bytes() == original
     assert probe(str(place / "videos/redacted_clip.mp4"))["width"] == 960
-    assert sorted(p.name for p in (place / "videos").iterdir()) == ["clip.mp4", "redacted_clip.mp4", "redacted_clip_2.mp4"]
+    assert sorted(p.name for p in (place / "videos").iterdir()) == [
+        "clip.mp4", "redacted_clip.mp4", "redacted_clip_2.mp4", "redacted_mine.mp4", "redacted_mine_2.mp4"]
     assert not list((place / "temp").glob("blur-mcp-*"))
 
 

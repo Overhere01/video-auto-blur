@@ -140,7 +140,7 @@ async function send(path, body, headers = {}) {
   try {
     const r = await fetch(path, body === undefined ? {} : {method: "POST", body, headers});
     answer = await r.json();
-  } catch { answer = {error: "The page's program has stopped running. Start it again from the terminal."}; }
+  } catch { answer = {error: "The page's program has stopped running. Start it again the way you opened it: from the terminal, or by asking your assistant."}; }
   $("error").hidden = !answer.error; $("error").textContent = answer.error || "";
   if (answer.state) job = answer;
   return !answer.error;

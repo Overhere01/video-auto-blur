@@ -93,10 +93,11 @@ The last path is the only folder it may open videos from. Add more after it if y
 | `start_blur` | Starts on a video in the background: faces, plates or both, in one style. The default here is `solid`. |
 | `check_progress` | Says how far it has got, then which times to check first |
 | `open_review_page` | Opens the compare and fix page with that video |
-| `save_video` | Saves `redacted_<name>.mp4` next to the original, and never replaces a file |
+| `save_video` | Saves `redacted_<name>.mp4` next to the original, says which of your changes are in it, and never replaces a file |
 
 - **Save before you close the assistant.** Until then the result is only in a temporary folder, which is deleted when the server stops.
 - **What the assistant sees:** file names, times, counts, error messages and the names of the folders you allowed. It never gets pictures or sound from this server. With a cloud assistant, what it sees leaves your computer.
+- **Videos you add on the page** are saved to the first folder you allowed, and the assistant isn't told their names.
 - It works on one video at a time. To stop one early, press **Stop** on the page.
 
 ## How it works

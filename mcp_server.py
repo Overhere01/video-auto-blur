@@ -97,7 +97,7 @@ def check_progress() -> dict:
         if s["state"] == "empty":
             return {"state": "nothing started"}
         if not job.origin:
-            return {"state": "in use", "note": "The user added a video on the page themselves. They can finish it there."}
+            return {"state": "in use", "note": "The user added a video on the page themselves. They can finish it there, or ask you to save it."}
         out = {"video": job.name}
         if s["error"]:
             out["error"] = s["error"].replace(f"{job.folder.resolve()}/", "")
@@ -136,17 +136,20 @@ def open_review_page() -> str:
 @mcp.tool()
 def save_video() -> str:
     """Save the blurred video next to the original, under a new name. Never replaces a file. Only use it when the user
-    asks to save. Changes drawn on the page but not applied are left out, so ask about those first."""
+    asks to save. A video the user added on the page goes to the first allowed folder. Tell the user which changes the
+    answer says are included: anything drawn on the page but not applied is left out."""
     job = server.RequestHandlerClass.job
     with job.lock:
         if job.state != "ready":
             raise ToolError("There is no finished video to save yet.")
-        if not job.origin:
-            raise ToolError("The user added this video on the page. They can save it with the Download button there.")
-        name = f"redacted_{job.origin.stem}"
-        out, n = job.origin.with_name(f"{name}.mp4"), 2
+        if job.origin:
+            folder, name = job.origin.parent, f"redacted_{job.origin.stem}"
+        else:  # the page sent this name, so keep only what is safe in a file name
+            stem = "".join(c for c in Path(job.name).stem if c.isprintable() and c not in "/\\:")[:50]
+            folder, name = folders[0], f"redacted_{stem or 'video'}"
+        out, n = folder / f"{name}.mp4", 2
         while out.exists():
-            out, n = job.origin.with_name(f"{name}_{n}.mp4"), n + 1
+            out, n = folder / f"{name}_{n}.mp4", n + 1
         # Written under another name first, so an interrupted copy never looks finished.
         partial = out.with_name(f".{out.stem}.partial.mp4")
         try:
@@ -157,7 +160,16 @@ def save_video() -> str:
         finally:
             partial.unlink(missing_ok=True)
         job.saved = job.version
-    return f"Saved {out.name} next to the original, which is unchanged. {WATCH}"
+        drawn, removed = len(job.blurs), len(job.removed)
+    if job.origin:
+        where = f"Saved {out.name} next to the original, which is unchanged."
+    else:
+        where = f"Saved the video the user added on the page in {folder}. Its name, which starts with redacted_, is kept from you."
+    if drawn or removed:
+        changes = f"It includes the changes applied on the page: {drawn} drawn, {removed} wrong blurs removed."
+    else:
+        changes = "No changes from the page are in it."
+    return f"{where} {changes} If the user drew or removed anything since, they must press Apply changes and save again. {WATCH}"
 
 
 def clear_leftovers():
