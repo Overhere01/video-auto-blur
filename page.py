@@ -41,8 +41,28 @@ class Job:
         self.done = self.total = self.version = 0
         self.info, self.style, self.stop = None, "mosaic", False
         self.found, self.removed, self.blurs, self.problems = [], [], [], []
+        self.origin, self.saved = None, 0  # used by mcp_server.py: the file it came from, the last version saved
         for old in self.folder.iterdir():
             old.unlink()
+
+    def load(self, name, size, copy):
+        """Take a new video. copy(f) writes it into the open file f."""
+        if self.state == "running":
+            raise ValueError("Stop the current video first.")
+        if size * 4 > shutil.disk_usage(self.folder).free * 0.9:  # this copy, before, after and a new after
+            raise ValueError("There is not enough free disk space to work on this video.")
+        self.clear()
+        try:
+            with self.source.open("wb") as f:
+                copy(f)
+            self.info = probe(str(self.source))
+        except (ValueError, KeyError) as e:
+            self.clear()
+            raise ValueError("That file is not a video that can be read.") from e
+        video = cv2.VideoCapture(str(self.source))
+        self.total = max(0, int(video.get(cv2.CAP_PROP_FRAME_COUNT)))  # an estimate, for the progress bar
+        video.release()
+        self.name, self.state = name, "loaded"
 
     def summary(self):
         ready = self.state == "ready"
@@ -242,27 +262,15 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(str(e) or "That did not work.")
 
     def take_video(self, size):
-        job = self.job
-        if job.state == "running":
-            raise ValueError("Stop the current video first.")
-        if size * 4 > shutil.disk_usage(job.folder).free * 0.9:  # this copy, before, after and a new after
-            raise ValueError("There is not enough free disk space to work on this video.")
-        job.clear()
-        try:
-            with job.source.open("wb") as f:
-                while size and (part := self.rfile.read(min(size, 1 << 20))):
-                    f.write(part)
-                    size -= len(part)
-            if size:
+        def copy(f):
+            left = size
+            while left and (part := self.rfile.read(min(left, 1 << 20))):
+                f.write(part)
+                left -= len(part)
+            if left:
                 raise ValueError("The upload was cut short.")
-            job.info = probe(str(job.source))
-        except (ValueError, KeyError) as e:
-            job.clear()
-            raise ValueError("That file is not a video that can be read.") from e
-        video = cv2.VideoCapture(str(job.source))
-        job.total = max(0, int(video.get(cv2.CAP_PROP_FRAME_COUNT)))  # an estimate, for the progress bar
-        video.release()
-        job.name, job.state = unquote(self.headers.get("X-Name", "video"))[:200], "loaded"
+
+        self.job.load(unquote(self.headers.get("X-Name", "video"))[:200], size, copy)
 
     def act(self, path, data):
         job = self.job

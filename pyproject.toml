@@ -8,7 +8,8 @@ requires-python = ">=3.12,<3.14"
 dependencies = ["numpy", "onnxruntime", "opencv-python"]
 
 [dependency-groups]
-dev = ["pytest"]
+mcp = ["mcp>=2.3,<3"]  # only mcp_server.py needs it
+dev = ["pytest", { include-group = "mcp" }]
 
 [tool.uv]
 package = false

@@ -10,6 +10,8 @@ This tool finds faces and license plates in your videos and permanently blurs or
 
 > **Watch the whole result before you share it.** No detector finds every face. The report tells you where the tool was unsure, but it cannot tell you what it missed completely.
 
+**New to it?** The [user's guide](docs/user-guide.md) covers setup, blurring, checking and fixing, step by step.
+
 ## Who it's for
 
 It's for legal, research, media and operations teams that need to share video without exposing bystanders or paying for a cloud redaction service.
@@ -65,6 +67,46 @@ If something is blurred that shouldn't be, press **Remove wrong blurs** and clic
 **Download before you close it.** The working copies of your video are deleted when you press Ctrl+C.
 
 **Which style?** `solid` is the only one that keeps nothing. Mosaic and blur leave a few average colours, and there is published research on guessing text back from those. Use `solid` when the stakes are high, above all for plates.
+
+## Use it from an AI assistant
+
+`mcp_server.py` is an [MCP](https://modelcontextprotocol.io) server, so you can ask an assistant such as Claude to blur a video, then check the result yourself on the compare page.
+
+> **You:** Blur the faces and plates in dashcam.mp4.<br>
+> **Assistant:** It's finished, but not ready to share yet. Check 0:01.8 to 0:04.0 first, then watch the whole video. Shall I open the review page?
+
+Add this to your assistant's MCP settings (for Claude Desktop, `claude_desktop_config.json`), with your own paths. Run `which uv` to find the first one.
+
+```json
+{
+  "mcpServers": {
+    "video-auto-blur": {
+      "command": "/full/path/to/uv",
+      "args": ["--directory", "/full/path/to/video-auto-blur", "run", "python", "mcp_server.py", "/full/path/to/your/videos"]
+    }
+  }
+}
+```
+
+For Claude Code, run this instead:
+
+```bash
+claude mcp add --scope user video-auto-blur -- /full/path/to/uv --directory /full/path/to/video-auto-blur run python mcp_server.py /full/path/to/your/videos
+```
+
+The last path is the only folder it may open videos from. Add more after it if you need them. Run `uv sync` in this folder once first, so the assistant isn't kept waiting while things install.
+
+| Tool | What it does |
+| --- | --- |
+| `start_blur` | Starts on a video in the background: faces, plates or both, in one style. The default here is `solid`. |
+| `check_progress` | Says how far it has got, then which times to check first |
+| `open_review_page` | Opens the compare and fix page with that video |
+| `save_video` | Saves `redacted_<name>.mp4` next to the original, says which of your changes are in it, and never replaces a file |
+
+- **Save before you close the assistant.** Until then the result is only in a temporary folder, which is deleted when the server stops.
+- **What the assistant sees:** file names, times, counts, error messages and the names of the folders you allowed. It never gets pictures or sound from this server. With a cloud assistant, what it sees leaves your computer.
+- **Videos you add on the page** are saved to the first folder you allowed, and the assistant isn't told their names.
+- It works on one video at a time. To stop one early, press **Stop** on the page.
 
 ## How it works
 
