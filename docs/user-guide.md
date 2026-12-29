@@ -90,7 +90,7 @@ Run this in the Terminal, using your own paths:
 claude mcp add --scope user video-auto-blur -- /opt/homebrew/bin/uv --directory /Users/you/video-auto-blur run python mcp_server.py /Users/you/Movies/ToBlur
 ```
 
-`--scope user` makes it available whichever folder you work in. To check it, run `claude mcp get video-auto-blur`, which should say **Connected**. Then start a new session, and allow the tools when Claude asks.
+`--scope user` makes it available whichever folder you work in. Then start a new session with `claude`. If it asks whether you trust the folder you're in, say yes only if it's your own or one you trust. Type `/mcp` to check that `video-auto-blur` is connected, and allow the tools when Claude asks.
 
 To remove it later, run `claude mcp remove video-auto-blur -s user`.
 
@@ -180,6 +180,7 @@ Your browser opens the page. Leave the Terminal window open while you work.
 | --- | --- |
 | **Claude Desktop doesn't have the tool** | Check the paths in the settings file, then quit with Cmd+Q and reopen it. If it still fails, read `~/Library/Logs/Claude/mcp-server-video-auto-blur.log`. |
 | **Claude Code doesn't have the tool** | Run `claude mcp get video-auto-blur` to see its status and paths. Start a new session after any change. |
+| **"Not checked (folder not trusted)"** | This isn't an error. Claude Code doesn't start tools in a folder until you trust it. Run `claude` there, say yes if you trust the folder, then type `/mcp` to check the connection. |
 | **"ffmpeg was not found"** | Run `brew install ffmpeg`. |
 | **"Only videos in these folders can be opened"** | Move the video into your `ToBlur` folder. |
 | **"The last result has not been saved"** | Say "Save it", or tell the assistant it can throw that result away. |
