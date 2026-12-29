@@ -66,6 +66,39 @@ If something is blurred that shouldn't be, press **Remove wrong blurs** and clic
 
 **Which style?** `solid` is the only one that keeps nothing. Mosaic and blur leave a few average colours, and there is published research on guessing text back from those. Use `solid` when the stakes are high, above all for plates.
 
+## Use it from an AI assistant
+
+`mcp_server.py` is an [MCP](https://modelcontextprotocol.io) server, so you can ask an assistant such as Claude to blur a video, then check the result yourself on the compare page.
+
+> **You:** Blur the faces and plates in dashcam.mp4.<br>
+> **Assistant:** It's finished, but not ready to share yet. Check 0:01.8 to 0:04.0 first, then watch the whole video. Shall I open the review page?
+
+Add this to your assistant's MCP settings (for Claude Desktop, `claude_desktop_config.json`), with your own paths. Run `which uv` to find the first one.
+
+```json
+{
+  "mcpServers": {
+    "video-auto-blur": {
+      "command": "/full/path/to/uv",
+      "args": ["--directory", "/full/path/to/video-auto-blur", "run", "python", "mcp_server.py", "/full/path/to/your/videos"]
+    }
+  }
+}
+```
+
+The last path is the only folder it may open videos from. Add more after it if you need them. Run `uv sync` in this folder once first, so the assistant isn't kept waiting while things install.
+
+| Tool | What it does |
+| --- | --- |
+| `start_blur` | Starts on a video in the background: faces, plates or both, in one style. The default here is `solid`. |
+| `check_progress` | Says how far it has got, then which times to check first |
+| `open_review_page` | Opens the compare and fix page with that video |
+| `save_video` | Saves `redacted_<name>.mp4` next to the original, and never replaces a file |
+
+- **Save before you close the assistant.** Until then the result is only in a temporary folder, which is deleted when the server stops.
+- **What the assistant sees:** file names, times, counts, error messages and the names of the folders you allowed. It never gets pictures or sound from this server. With a cloud assistant, what it sees leaves your computer.
+- It works on one video at a time. To stop one early, press **Stop** on the page.
+
 ## How it works
 
 1. **Find.** Every frame is checked for faces ([YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)) and plates (a YOLOv9 model from [open-image-models](https://github.com/ankandrew/open-image-models)). Faces are searched for twice, at full size and on a small copy, because YuNet misses close-ups over about 300 pixels.
