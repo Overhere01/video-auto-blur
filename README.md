@@ -12,6 +12,29 @@ This tool finds faces and license plates in your videos and permanently blurs or
 
 **New to it?** The [user's guide](docs/user-guide.md) covers setup, blurring, checking and fixing, step by step.
 
+## In plain terms
+
+Imagine going through a video one picture at a time with a marker, covering every face and license plate. A short clip
+has hundreds of pictures, so it would take hours, and you'd probably miss a few. This tool does that first pass for you,
+and you check its work.
+
+1. **It looks.** A video is really a fast series of still pictures. The tool searches every one for anything that looks
+   like a face or a plate. When it isn't sure, it usually covers the spot anyway, because an extra blur does less harm
+   than a face left showing.
+2. **It follows.** It works out that the face in one picture is the same face in the next. If someone is hidden for a
+   moment, say behind a lamppost, it keeps covering the place where they should be. It also starts the cover slightly
+   early and ends it slightly late.
+3. **It covers.** It makes a new copy of the video with those spots replaced by big blocks of color, a smooth blur or a
+   solid black box. This isn't a sticker that someone could peel off: the original detail isn't in the new copy. Blocks
+   and blur do leave a rough hint of the colors underneath, so choose the black box when it really matters.
+4. **You check.** The tool lists the moments where it was unsure, so you can look at those first. Then you watch the
+   whole video beside the original, draw a box over anything it missed, and remove any blur that shouldn't be there.
+
+That last step matters most. The tool can tell you where it had doubts, but not what it never noticed. It also covers
+only faces and plates, so a voice, a tattoo or a name badge can still give someone away.
+
+The blurring happens on your own computer, so your video isn't uploaded anywhere, and your original file stays as it was.
+
 ## Who it's for
 
 It's for legal, research, media and operations teams that need to share video without exposing bystanders or paying for a cloud redaction service.
